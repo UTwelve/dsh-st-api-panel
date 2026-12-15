@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "title": "ST API dashboard",
+    "description": "View ST API balance, prices, logs and billing; diagnose the current session without AI and select discovered models before confirming a local DSH provider import. Credentials stay in the local DSH credential store.",
+    "icon": "icon.svg",
+    "detail": "README.md"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "title": "ST API 面板",
+    "description": "查看 ST API 余额、模型价格、请求日志和账单；诊断当前会话，读取列表后勾选模型并确认添加或更新 DSH 通道。凭据保存在本机 DSH 凭据存储中，不调用 AI 诊断。",
+    "icon": "icon.svg",
+    "detail": "README.md"
+  }
+}
