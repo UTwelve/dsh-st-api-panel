@@ -28,7 +28,8 @@ test('only selected models are saved after confirmation', async () => {
   const {ticket}=await importer.preview({tokenId:1,providerId:'example',api:'openai-responses',apiKey:'fixture-only'});
   assert.deepEqual(entry.options.config,{});
   assert.equal((await importer.commit({ticket,models:[]})).ok,false);
-  assert.equal((await importer.commit({ticket,models:['second']})).ok,true);
-  assert.deepEqual(entry.options.config.providers.example.models.map(m=>m.id),['second']);
+  const modelOptions = { input: ['text', 'image'], reasoningEfforts: {low:'low', medium:'medium', high:'high'} };
+  assert.equal((await importer.commit({ticket,models:['second'],modelOptions})).ok,true);
+  assert.deepEqual(entry.options.config.providers.example.models,[{id:'second', name:'second', ...modelOptions}]);
   importer.dispose();
 });

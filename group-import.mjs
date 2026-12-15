@@ -228,7 +228,7 @@ export function createGroupImporter({ getEditor, credentials, getApi, fetchImpl 
       const models = structuredClone(state.baseline?.models ?? []);
       const existingIds = new Set(models.map((model) => model.id));
       for (const id of state.view.models) if (!existingIds.has(id)) {
-        models.push({ id, name: id }); existingIds.add(id);
+        models.push({ id, name: id, ...structuredClone(state.modelOptions) }); existingIds.add(id);
       }
       expected.models = models;
       await target.editor.edit(state.entry, (current) => {
@@ -251,7 +251,7 @@ export function createGroupImporter({ getEditor, credentials, getApi, fetchImpl 
   function commit(body) {
     try {
       alive();
-      if (!plainBody(body, ['ticket', 'models']) || typeof body.ticket !== 'string') invalid();
+      if (!plainBody(body, ['ticket', 'models', 'modelOptions']) || typeof body.ticket !== 'string') invalid();
       prune();
       const state = tickets.get(body.ticket);
       if (!state) problem('TICKET_INVALID', 409, '预览票据已失效或已使用，请重新预览。');
@@ -261,9 +261,21 @@ export function createGroupImporter({ getEditor, credentials, getApi, fetchImpl 
       if (!Array.isArray(selected) || !selected.length || selected.length > 200 || !selected.every((id) => typeof id === 'string' && state.view.models.includes(id))) {
         problem('MODELS_NOT_SELECTED', 400, '请至少勾选一个已读取的模型；不能导入列表以外的模型。');
       }
+      // Legacy clients omit modelOptions; do not silently change their imports.
+      const options = body.modelOptions;
+      if (options !== undefined) {
+        if (!plainBody(options, ['input', 'reasoningEfforts'])) invalid();
+        const { input, reasoningEfforts: levels } = options;
+        if (!Array.isArray(input) || !input.length || input.length > 2 || new Set(input).size !== input.length
+          || !input.every(type => type === 'text' || type === 'image')) invalid();
+        if (levels !== false && (!plainBody(levels, ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'])
+          || !Object.keys(levels).some(level => level !== 'off')
+          || !Object.entries(levels).every(([level, value]) => (level === 'off' && value === null)
+            || (safeText(value, state.key) && value.trim() === value)))) invalid();
+      }
       // Consume synchronously, before joining the serial queue. Never retry a write.
       tickets.delete(body.ticket);
-      const chosen = { ...state, view: { ...state.view, models: [...new Set(selected)] } };
+      const chosen = { ...state, modelOptions: structuredClone(options), view: { ...state.view, models: [...new Set(selected)] } };
       state.key = undefined;
       const operation = queue.then(() => writeTicket(chosen));
       queue = operation.then(() => undefined, () => undefined);

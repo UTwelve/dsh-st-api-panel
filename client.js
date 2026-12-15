@@ -84,6 +84,7 @@ window.__ModuleLoader__.load({
 .st-api-access-config [role=alert]{color:var(--st-error)}
 .st-api-access-config form>.st-api-access-bar{margin-top:10px}
 .st-api-access-summary{padding:10px 12px;background:var(--st-layer);border-radius:8px;line-height:1.65;font-size:13px}
+.st-api-capabilities{display:grid;gap:12px;min-width:0;border:1px solid var(--st-border);border-radius:10px;margin:0;padding:12px 16px;font-size:13px}.st-api-capabilities legend,.st-api-capabilities summary{font-size:12px;color:var(--st-muted)}.st-api-capabilities summary{cursor:pointer}.st-api-capabilities input{accent-color:var(--st-accent)}.st-api-capabilities [role=alert]{color:var(--st-error)}.st-api-efforts{display:grid;grid-template-columns:100px minmax(0,1fr);align-items:center;gap:6px;margin-top:10px}.st-api-efforts input:disabled{opacity:.45}.st-api-toggle{appearance:none;cursor:pointer;background:var(--st-muted);border-radius:14px;width:36px;height:20px;padding:3px;box-sizing:border-box}.st-api-toggle:checked{background:var(--st-accent)}.st-api-toggle::before{content:'';display:block;width:14px;height:14px;background:var(--st-bg);border-radius:50%}.st-api-toggle:checked::before{transform:translateX(16px)}
 .st-api-access-preview .st-api-toolbar{margin:0}
 .st-api-access-preview .st-api-toolbar .st-api-control{flex:1 1 170px}
 .st-api-access-preview .st-api-model-picker{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));max-height:min(32vh,280px);overflow:auto;overscroll-behavior:contain;align-items:start}
@@ -360,6 +361,30 @@ window.__ModuleLoader__.load({
       const statuses = { success: '成功', pending: '待支付', expired: '已过期', failed: '失败' };
       return h(Table, { headers: ['创建时间（上海）', { label: '充值金额（money）', numeric: true }, { label: 'amount（原始）', numeric: true }, '支付方式 / 提供方', '状态', '完成时间'], rows: items.map((row) => [dateTime(row.create_time), money(row.money, summary && summary.currency), number(row.amount, 4), h('div', null, valueText(row.payment_method), h('div', { className: 'st-api-muted st-api-small' }, valueText(row.payment_provider))), h(Badge, { good: row.status === 'success', error: row.status === 'failed' }, statuses[row.status] || valueText(row.status)), dateTime(row.complete_time)]), empty: '暂无充值记录' });
     }
+    const effortLevels = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+    const initialCapabilities = () => ({ input: ['text', 'image'], enabled: true, values: { low: 'low', medium: 'medium', high: 'high' } });
+    function ModelCapabilities({ value, change, error, update }) {
+      const {input, enabled, values} = value;
+      const setLevel = (level, wire) => {
+        const next = {...values};
+        if (wire === undefined) delete next[level]; else next[level] = wire;
+        change({...value, values:next});
+      };
+      return h('fieldset', {className:'st-api-capabilities'},
+        h('legend', null, update ? '本次新增模型 · 已有模型保留原配置' : '新增模型'),
+        h('div', {className:'st-api-inline'}, '输入类型', ...['text','image'].map(type=>{
+          const checked = input.includes(type), label = type === 'text' ? '文本' : '图片';
+          return h('label',{className:'st-api-check',key:type},h('input',{type:'checkbox','aria-label':label,checked,disabled:checked && input.length===1,
+            onChange:e=>change({...value,input:['text','image'].filter(k=>k===type?e.target.checked:input.includes(k))})}),label);
+        })),
+        h('label',{className:'st-api-access-bar'},'推理等级',h('input',{type:'checkbox',role:'switch',className:'st-api-toggle','aria-label':'推理等级','aria-checked':enabled,checked:enabled,onChange:e=>change({...value,enabled:e.target.checked})})),
+        enabled ? h('details',null,h('summary',null,'档位 · '+(effortLevels.filter(k=>k in values).join(' / ') || '未选择')),
+          h('div',{className:'st-api-efforts'},h('span',null,'档位'),h('span',null,'API 参数值'),
+            effortLevels.map(level=>h(Fragment,{key:level},
+              h('label',{className:'st-api-check'},h('input',{type:'checkbox','aria-label':'启用 '+level,checked:level in values,onChange:e=>setLevel(level,e.target.checked?(level==='off'?'':level):undefined)}),level),
+              h('input',{className:'st-api-control','aria-label':level+' API 参数值',disabled:!(level in values),value:values[level] ?? '',maxLength:200,placeholder:level==='off'?'可留空':level,onChange:e=>setLevel(level,e.target.value)}))))) : null,
+        error ? h('span',{role:'alert'},error) : null);
+    }
     function GroupImportForm({ token, onClose }) {
       const catalog = useChannel();
       const operation = useChannel();
@@ -370,6 +395,10 @@ window.__ModuleLoader__.load({
       const [allowUpdate, setAllowUpdate] = useState(false);
       const [plan, setPlan] = useState(null);
       const [selectedModels, setSelectedModels] = useState([]);
+      const [caps, setCaps] = useState(initialCapabilities);
+      const levels = effortLevels.filter(k => k in caps.values);
+      const capError = !caps.enabled ? '' : !levels.some(k=>k!=='off') ? '至少选择一个非 off 档位。'
+        : levels.some(k=>k!=='off' && !caps.values[k].trim()) ? '请填写已选档位的 API 参数值。' : '';
       const [modelSearch, setModelSearch] = useState('');
       const [notice, setNotice] = useState(null);
       const alive = useRef(true);
@@ -400,16 +429,17 @@ window.__ModuleLoader__.load({
         setApiKey(''); setPlan(null); setSelectedModels([]); setModelSearch(''); setNotice(null);
         const result = await operation.run('providers/preview', { method: 'POST', mode: 'same-origin', headers: writeHeaders, body: JSON.stringify(payload) });
         if (!alive.current || serial !== generation.current) return;
-        if (result && result.ok) setPlan(result);
+        if (result && result.ok) { setCaps(initialCapabilities()); setPlan(result); }
         else if (result) setNotice({ error: true, text: result.message || '预览失败，请重新检查配置。' });
       };
       const commit = async () => {
-        if (!plan || !selectedModels.length || operation.state.busy) return;
+        if (!plan || !selectedModels.length || capError || operation.state.busy) return;
+        const modelOptions = {input:caps.input, reasoningEfforts:caps.enabled ? Object.fromEntries(levels.map(k=>[k,caps.values[k].trim() || null])) : false};
         const ticket = plan.ticket;
         const models = selectedModels.slice();
         const serial = ++generation.current;
         setPlan(null); setNotice(null);
-        const result = await operation.run('providers/commit', { method: 'POST', mode: 'same-origin', headers: writeHeaders, body: JSON.stringify({ ticket, models }) });
+        const result = await operation.run('providers/commit', { method: 'POST', mode: 'same-origin', headers: writeHeaders, body: JSON.stringify({ ticket, models, modelOptions }) });
         if (!alive.current || serial !== generation.current) return;
         if (result && result.ok) { setNotice({ error: false, text: result.message || '配置已保存；实际模型调用尚未验证。' }); catalog.run('providers'); }
         else if (result) setNotice({ error: true, text: result.message || '配置未保存，请重新预览。' });
@@ -462,10 +492,11 @@ window.__ModuleLoader__.load({
             h('div', { className: 'st-api-access-hint' }, p.keySource === 'existing' ? '复用已有通道凭据' : '确认后将 API Key 存入 DSH 凭据服务')),
           h('div', { className: 'st-api-toolbar' }, h('input', { type: 'search', className: 'st-api-control', 'aria-label': '搜索可导入模型', placeholder: '搜索模型', value: modelSearch, onChange: (event) => setModelSearch(event.target.value), disabled: operation.state.busy }), h('div', { className: 'st-api-controls' }, h(Button, { onClick: () => setSelectedModels((old) => [...new Set([...old, ...filteredModels])]), disabled: operation.state.busy || !filteredModels.length }, '全选当前列表'), h(Button, { onClick: () => setSelectedModels([]), disabled: operation.state.busy || !selectedModels.length }, '清空选择'))),
           h('div', { className: 'st-api-model-picker', role: 'group', 'aria-label': '勾选导入模型' }, filteredModels.length ? filteredModels.map((id) => h('label', { key: id, className: 'st-api-model-choice' }, h('input', { type: 'checkbox', 'aria-label': '导入模型 ' + id, checked: selectedModels.includes(id), disabled: operation.state.busy, onChange: (event) => toggleModel(id, event.target.checked) }), h('span', null, id))) : h('p', { className: 'st-api-note' }, '没有匹配的模型。')),
+          h(ModelCapabilities, {value:caps, change:setCaps, error:capError, update:p.mode==='update'}),
           h('div', { className: 'st-api-access-bar' },
             h('span', { role: 'status' }, '已勾选 ' + selectedModels.length + ' / ' + p.models.length + ' 个',
               modelSearch.trim() && selectedModels.some((id) => !filteredModels.includes(id)) ? '（含筛选外的选项）' : null),
-            h(Button, { primary: true, onClick: commit, disabled: operation.state.busy || !selectedModels.length }, '确认写入 DSH'))) : null);
+            h(Button, { primary: true, onClick: commit, disabled: operation.state.busy || !selectedModels.length || Boolean(capError) }, '确认写入 DSH'))) : null);
     }
 
     function PagedView({ kind, days, refresh, initial, summary }) {

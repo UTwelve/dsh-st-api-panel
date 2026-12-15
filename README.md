@@ -1,4 +1,4 @@
-# ST API 面板 1.1.0
+# ST API 面板 1.2.0
 
 A DeepSeek Harness plugin for ST API balance, usage, session diagnostics and model imports. The interface is in Simplified Chinese.
 
@@ -36,7 +36,8 @@ A DeepSeek Harness plugin for ST API balance, usage, session diagnostics and mod
 1. 在「模型接入」中选择密钥卡片，点击「配置通道」。新增独立通道，或选择已有通道并确认更新。
 2. Provider ID 是通道标识，须以小写字母开头，可含小写字母、数字和连字符，最长 63 个字符。显示名称可独立填写，例如「日常对话」。留空时新增使用密钥名称，更新保留原名。没有可用名称时显示 Provider ID。
 3. 选择协议并填写模型 API Key。已有通道可以复用其本地凭据。点击「读取模型列表」后勾选需要的模型，默认不选。搜索不会取消已选项，最多展示 200 个模型。
-4. 核对显示名称、Provider ID、协议及勾选数量，在 5 分钟内点击「确认写入 DSH」。修改表单或重新读取会清空勾选，手动输入的 API Key 需要重填。
+4. 在模型列表下设置本批新增模型的输入类型和推理等级。默认勾选文本与图片，开启 low、medium、high 三档推理。展开档位可编辑 API 参数值。不支持这些能力的模型请取消相应选项，能力不同的模型可分批添加。已有模型保留原配置。
+5. 核对显示名称、Provider ID、协议及勾选数量，在 5 分钟内点击「确认写入 DSH」。修改表单或重新读取会清空勾选，手动输入的 API Key 需要重填。
 
 新通道只包含勾选项。更新会保留已有模型和参数，不切换默认模型。凭据和配置分别保存，配置写入失败时可能保留未引用的本地凭据。通道登记成功不代表模型已通过实际调用验证。
 
